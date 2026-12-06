@@ -318,7 +318,7 @@ std::vector<std::wstring> CWaveOut::GetDeviceList()
 {
     std::vector<std::wstring> device_list;
 
-    device_list.push_back(_T("Default"));
+    device_list.push_back(_T("Padrão"));
 
     std::map<std::wstring, std::wstring> endpointId_deviceName_map;
 

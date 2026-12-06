@@ -112,7 +112,7 @@ bool CXAudio2::InitXAudio2(void)
 
 	HRESULT hr;
 	if ( FAILED(hr = XAudio2Create( &pXAudio2, 0 , XAUDIO2_DEFAULT_PROCESSOR ) ) ) {
-		DXTRACE_ERR_MSGBOX(TEXT("Unable to create XAudio2 object."),hr);
+		DXTRACE_ERR_MSGBOX(TEXT("Não foi possível criar o objeto XAudio2."),hr);
 		DialogBox(GUI.hInstance, MAKEINTRESOURCE(IDD_DIALOG_XAUDIO2_INIT_ERROR), GUI.hWnd, DlgXAudio2InitError);
 		return false;
 	}
@@ -136,7 +136,7 @@ bool CXAudio2::InitVoices(void)
 
 	if ( FAILED(hr = pXAudio2->CreateMasteringVoice( &pMasterVoice, 2,
 		Settings.SoundPlaybackRate, 0, device_index, NULL ) ) ) {
-			DXTRACE_ERR_MSGBOX(TEXT("Unable to create mastering voice."),hr);
+			DXTRACE_ERR_MSGBOX(TEXT("Não foi possível criar a voz principal."),hr);
 			return false;
 	}
 
@@ -151,7 +151,7 @@ bool CXAudio2::InitVoices(void)
 
 	if( FAILED(hr = pXAudio2->CreateSourceVoice(&pSourceVoice, (WAVEFORMATEX*)&wfx,
 		XAUDIO2_VOICE_NOSRC, XAUDIO2_DEFAULT_FREQ_RATIO, this, NULL, NULL ) ) ) {
-			DXTRACE_ERR_MSGBOX(TEXT("Unable to create source voice."),hr);
+			DXTRACE_ERR_MSGBOX(TEXT("Não foi possível criar a voz de origem."),hr);
 			return false;
 	}
 
@@ -380,7 +380,7 @@ std::vector<std::wstring> CXAudio2::GetDeviceList()
         UINT32 num_devices;
         pXAudio2->GetDeviceCount(&num_devices);
 
-        device_list.push_back(_T("Default"));
+        device_list.push_back(_T("Padrão"));
 
         for (unsigned int i = 0; i < num_devices; i++)
         {

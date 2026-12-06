@@ -116,7 +116,7 @@ bool CGLCG::LoadShader(const TCHAR *shaderFile)
 	GLenum error;
 
 	if(!fboFunctionsLoaded) {
-		MessageBox(NULL, TEXT("Your OpenGL graphics driver does not support framebuffer objects.\nYou will not be able to use CG shaders in OpenGL mode."), TEXT("CG Error"),
+		MessageBox(NULL, TEXT("Seu driver OpenGL não suporta framebuffer objects.\nNão será possível usar shaders CG no modo OpenGL."), TEXT("Erro de CG"),
 			MB_OK|MB_ICONEXCLAMATION);
         return false;
     }

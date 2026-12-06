@@ -251,7 +251,7 @@ bool CDirect3D::SetShaderCG(const TCHAR *file)
 {
 	if(!cgAvailable) {
 		if(file)
-			MessageBox(NULL, TEXT("The CG runtime is unavailable, CG shaders will not run.\nConsult the snes9x readme for information on how to obtain the runtime."), TEXT("CG Error"),
+			MessageBox(NULL, TEXT("O runtime CG não está disponível; shaders CG não vão funcionar.\nVeja o leia-me do snes9x para saber como obtê-lo."), TEXT("Erro de CG"),
 				MB_OK|MB_ICONEXCLAMATION);
         return false;
     }

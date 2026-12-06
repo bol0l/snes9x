@@ -221,8 +221,8 @@ bool WinDisplayReset(void)
 
 		auto newDriverName = driverNames[GUI.outputMethod];
 		TCHAR msg[512];
-		_stprintf(msg, TEXT("Couldn't load selected driver: %s. Trying %s."), oldDriverName, newDriverName);
-		MessageBox(GUI.hWnd, msg, TEXT("Snes9x Display Driver"), MB_OK | MB_ICONERROR);
+		_stprintf(msg, TEXT("Não foi possível carregar o driver selecionado: %s. Tentando %s."), oldDriverName, newDriverName);
+		MessageBox(GUI.hWnd, msg, TEXT("Driver de vídeo do Snes9x"), MB_OK | MB_ICONERROR);
 
 		initialized = S9xDisplayOutput->Initialize(hWndRender);
 	}
@@ -240,14 +240,14 @@ bool WinDisplayReset(void)
 
             if (!DwmFlushProc || !DwmIsCompositionEnabledProc)
             {
-                MessageBox(GUI.hWnd, TEXT("Couldn't load DWM functions. DWM Sync is disabled."), TEXT("Warning"), MB_OK | MB_ICONWARNING);
+                MessageBox(GUI.hWnd, TEXT("Não foi possível carregar o DWM. A sincronia com o DWM foi desativada."), TEXT("Aviso"), MB_OK | MB_ICONWARNING);
                 GUI.DWMSync = false;
             }
         }
 
 		return true;
 	} else {
-		MessageBox (GUI.hWnd, Languages[ GUI.Language].errInitDD, TEXT("Snes9x - Display Failure"), MB_OK | MB_ICONSTOP);
+		MessageBox (GUI.hWnd, Languages[ GUI.Language].errInitDD, TEXT("Snes9x - Falha de vídeo"), MB_OK | MB_ICONSTOP);
 		return false;
 	}
 }

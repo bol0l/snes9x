@@ -87,7 +87,7 @@ void WinSetDefaultValues ()
 	GUI.LockDirectories = false;
 	GUI.window_maximized = false;
 	GUI.EmulatedFullscreen = false;
-	GUI.FullscreenOnOpen = false;
+	GUI.FullscreenOnOpen = true; // Edição TV
 
 	WinDeleteRecentGamesList ();
 
@@ -788,7 +788,7 @@ void WinRegisterConfigItems()
 	AddBoolC("Stretch:Enabled", GUI.Stretch, true, "true to stretch the game image to fill the window or screen");
 	AddBoolC("Stretch:MaintainAspectRatio", GUI.AspectRatio, true, "prevents stretching from changing the aspect ratio");
 	AddBoolC("Stretch:IntegerScaling", GUI.IntegerScaling, false, "scales image height to exact integer multiples");
-	AddUIntC("Stretch:AspectRatioBaseWidth", GUI.AspectWidth, 256, "base width for aspect ratio calculation (AR=AspectRatioBaseWidth/224), default is 256 - set to 299 for 4:3 aspect ratio");
+	AddUIntC("Stretch:AspectRatioBaseWidth", GUI.AspectWidth, 299 /* Edição TV: 4:3, como na TV de tubo */, "base width for aspect ratio calculation (AR=AspectRatioBaseWidth/224), default is 256 - set to 299 for 4:3 aspect ratio");
 	AddBoolC("Stretch:BilinearFilter", Settings.BilinearFilter, true, "allows bilinear filtering of stretching. Depending on your video card and the window size, this may result in a lower framerate.");
 	AddBoolC("Stretch:LocalVidMem", GUI.LocalVidMem, true, "determines the location of video memory in DirectDraw mode. May increase or decrease rendering performance, depending on your setup and which filter and stretching options are active.");
 	AddBool("Fullscreen:Enabled", GUI.FullScreen, false);
@@ -797,13 +797,13 @@ void WinRegisterConfigItems()
 	AddUInt("Fullscreen:Depth", GUI.FullscreenMode.depth, 16);
 	AddUInt("Fullscreen:RefreshRate", GUI.FullscreenMode.rate, 60);
 	AddBool("Fullscreen:DoubleBuffered", GUI.DoubleBuffered, false);
-	AddBoolC("Fullscreen:FullscreenOnOpen", GUI.FullscreenOnOpen, false, "Change to fullscreen when opening a ROM.");
+	AddBoolC("Fullscreen:FullscreenOnOpen", GUI.FullscreenOnOpen, true /* Edição TV */, "Change to fullscreen when opening a ROM.");
 	AddBoolC("Fullscreen:EmulateFullscreen", GUI.EmulateFullscreen, true,"true makes snes9x create a window that spans the entire screen when going fullscreen");
 	AddBoolC("HideMenu", GUI.HideMenu, false, "true to auto-hide the menu bar on startup.");
-	AddBoolC("Vsync", GUI.Vsync, false, "true to enable Vsync");
+	AddBoolC("Vsync", GUI.Vsync, true /* Edição TV: imagem sem cortes na TV */, "true to enable Vsync");
 	AddBoolC("ReduceInputLag", GUI.ReduceInputLag, false, "true to reduce input lag by hard synchronization");
     AddBoolC("DWMSync", GUI.DWMSync, false, "sync to DWM compositor if it is running");
-	AddUIntC("OSDSize", GUI.OSDSize, 24, "Size of On-Screen Display");
+	AddUIntC("OSDSize", GUI.OSDSize, 40 /* Edição TV: legível do sofá */, "Size of On-Screen Display");
 #undef CATEGORY
 #define CATEGORY "Settings"
 	AddUIntC("FrameSkip", Settings.SkipFrames, AUTO_FRAMERATE, "200=automatic (limits at 50/60 fps), 0=none, 1=skip every other, ...");
@@ -819,7 +819,7 @@ void WinRegisterConfigItems()
 	AddUIntC("MessageDisplayTime", Settings.InitialInfoStringTimeout, 120, "display length of messages, in frames. set to 0 to disable all message text");
 #undef CATEGORY
 #define CATEGORY "Settings\\Win"
-    AddUIntC("RewindBufferSize", GUI.rewindBufferSize, 0, "rewind buffer size in MB - 0 disables rewind support");
+    AddUIntC("RewindBufferSize", GUI.rewindBufferSize, 64 /* Edição TV: voltar no tempo ligado */, "rewind buffer size in MB - 0 disables rewind support");
     AddUIntC("RewindGranularity", GUI.rewindGranularity, 1, "rewind granularity - rewind takes a snapshot each x frames");
 	AddBoolC("PauseWhenInactive", GUI.InactivePause, TRUE, "true to pause Snes9x when it is not the active window");
 	AddBoolC("CustomRomOpenDialog", GUI.CustomRomOpen, false, "false to use standard Windows open dialog for the ROM open dialog");

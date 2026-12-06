@@ -1,0 +1,44 @@
+﻿SNES9X PARA A TV — COMO USAR
+============================
+
+1. COLOCAR OS JOGOS
+   Copie os arquivos dos jogos (.sfc, .smc ou .zip) para a pasta "Jogos".
+   Depois, dê dois cliques em "Criar atalhos na area de trabalho.bat".
+   Vai aparecer um ícone na área de trabalho para cada jogo.
+
+2. JOGAR
+   Dois cliques no ícone do jogo: ele abre direto em tela cheia.
+
+3. NO CONTROLE DO XBOX
+   Direcional ou analógico esquerdo .. andar
+   A, B, X, Y, LB, RB ............... botões do jogo (no lugar do SNES)
+   Menu (≡) ........................ Start
+   View (⧉) ........................ Select
+
+   RT (gatilho direito) ............ SALVAR o jogo (um toque)
+   LT (gatilho esquerdo) ........... CARREGAR o jogo salvo
+                                     (segure por 1 segundo)
+   Segurar o analógico esquerdo
+   apertado (L3) ................... VOLTAR NO TEMPO
+   Segurar o analógico direito
+   apertado (R3) ................... SAIR do jogo (1,5 segundo)
+
+   Cada jogo tem o seu próprio salvamento: salvar no Mario não
+   apaga o do Donkey Kong.
+
+4. NO TECLADO (se precisar)
+   Shift + F1 a F9 ... salvar em outros espaços (1 a 9)
+   F1 a F9 ........... carregar desses espaços
+   Alt + Enter ....... sair/entrar da tela cheia
+   Esc ............... mostrar/esconder o menu
+
+PARA QUEM CONFIGURA
+-------------------
+- As configurações ficam no arquivo snes9x.conf, criado na primeira vez
+  que o Snes9x abre. Para voltar ao padrão desta edição, apague esse arquivo
+  com o Snes9x fechado.
+- Se o LT e o RT estiverem trocados, ou algum botão não responder:
+  menu Controles > Atalhos... (salvar/carregar ficam em "Salvar #" e "Carr. #")
+  e Controles > Configurar controle... Clique no campo e aperte o botão.
+- O controle precisa ser o primeiro do Windows (aparece como "(J0)").
+- Se o jogo abrir sem som: instale o "DirectX End-User Runtime" da Microsoft.

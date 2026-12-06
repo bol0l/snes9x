@@ -231,7 +231,7 @@ void CSaveLoadWithPreviewDlg::init_window(HWND hDlg)
 	TCHAR temp[20];
 	for (int i = 0; i < NUM_SAVE_BANKS; i++)
 	{
-		_stprintf(temp, _T("Bank #%d"), i);
+		_stprintf(temp, _T("Banco nº %d"), i);
 		ComboBox_AddString(combo_hwnd, temp);
 	}
 	ComboBox_SetCurSel(combo_hwnd, GUI.CurrentSaveBank);

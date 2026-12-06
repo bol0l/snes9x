@@ -170,13 +170,16 @@ HINSTANCE g_hInst;
 
 struct SJoypad Joypad[16] = {
     {
+        /* Edição TV: controle 1 = controle de Xbox (J0), no layout do SNES.
+           Códigos: 0x8000 | (joystick << 8) | entrada
+           (4-7 = direcional, 49-52 = diagonais do direcional, 8+n = botão n). */
         true,					/* Joypad 1 enabled */
-			VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN,	/* Left, Right, Up, Down */
-			0, 0, 0, 0,             /* Left_Up, Left_Down, Right_Up, Right_Down */
-			VK_SPACE, VK_RETURN,    /* Start, Select */
-			'V', 'C',				/* A B */
-			'D', 'X',				/* X Y */
-			'A', 'S'				/* L R */
+			0x8004, 0x8005, 0x8006, 0x8007,	/* Left, Right, Up, Down (direcional) */
+			0x8033, 0x8031, 0x8034, 0x8032,	/* Left_Up, Left_Down, Right_Up, Right_Down */
+			0x800F, 0x800E,         /* Start = Menu, Select = View */
+			0x8009, 0x8008,			/* A = botão B do Xbox, B = botão A do Xbox */
+			0x800B, 0x800A,			/* X = botão Y do Xbox, Y = botão X do Xbox */
+			0x800C, 0x800D			/* L = LB, R = RB */
     },
     {
 			true,                                  /* Joypad 2 enabled */
@@ -371,8 +374,9 @@ struct SCustomKeys CustomKeys = {
 	{VK_F12,0}, // save screenshot (F12)
 	{0,0}, // slot plus (disabled by default)
 	{0,0}, // slot minus (disabled by default)
-	{0,0}, // slot save (disabled by default)
-	{0,0}, // slot load (disabled by default)
+	{0x8029,0}, // slot save: RT do controle de Xbox (eixo Z, lado baixo)
+	{0x802A,0}, // slot load: LT do controle de Xbox (eixo Z, lado alto) - segurar
+
 	{0,0}, // bank plus (disabled by default)
 	{0,0}, // bank minus (disabled by default)
     {VK_F11,CUSTKEY_SHIFT_MASK}, // dialog save
@@ -411,8 +415,8 @@ struct SCustomKeys CustomKeys = {
 	 {0,0}}, // Select save slot 9
 	{'R',CUSTKEY_CTRL_MASK|CUSTKEY_ALT_MASK}, // Reset Game
 	{0,0}, // Toggle Cheats
-	{0,0}, // Quit
-    {'R',0}, // Rewind
+	{0x8011,0}, // Quit: clicar o analógico direito (R3) - segurar
+    {0x8010,0}, // Rewind: clicar e segurar o analógico esquerdo (L3)
     {0,0}, // Save File Select
     {0,0}, // Load File Select
     {0,0}, // Mute
@@ -445,10 +449,10 @@ static uint32 FrameTimings[] = {
 // 0 - English [Default]
 struct sLanguages Languages[] = {
 	{ IDR_MENU_US,
-		TEXT("Failed to initialize currently selected display output!\n Try switching to a different output method in the display settings."),
-		TEXT("DirectDraw failed to set the selected display mode!"),
-		TEXT("DirectSound failed to initialize; no sound will be played."),
-		TEXT("These settings won't take effect until you restart the emulator.")}
+		TEXT("Falha ao iniciar a saída de vídeo selecionada!\n Tente outro método de saída nas configurações de vídeo."),
+		TEXT("O DirectDraw não conseguiu usar o modo de vídeo selecionado!"),
+		TEXT("O DirectSound não iniciou; o jogo ficará sem som."),
+		TEXT("Essas configurações só valem depois de reiniciar o emulador.")}
 };
 
 struct OpenMovieParams
@@ -752,6 +756,36 @@ static void ShowStatusSlotInfo()
 	S9xSetInfoString(str);
 }
 
+// ---- Edição TV: proteção contra toques acidentais no controle ----------------
+// Enquanto um botão do controle continua apertado, o timer de atalhos reenvia
+// WM_CUSTKEYDOWN (a 1ª mensagem na hora; depois, a partir de ~0,35 s, a cada
+// ~32 ms). Assim: SALVAR dispara uma única vez por toque; CARREGAR e SAIR só
+// disparam se o botão for segurado. Atalhos de teclado continuam como antes.
+enum { TV_HOLD_SAVE, TV_HOLD_LOAD, TV_HOLD_QUIT, TV_HOLD_COUNT };
+static int tv_hold_count[TV_HOLD_COUNT];
+static WPARAM tv_hold_key[TV_HOLD_COUNT];
+#define TV_LOAD_HOLD_MSGS 20 // ~1 segundo
+#define TV_QUIT_HOLD_MSGS 35 // ~1,5 segundo
+
+static bool TVHoldGate(WPARAM key, int which, int needed, const char *hint)
+{
+	if (!(key & 0x8000)) // teclado: dispara normalmente
+		return true;
+	tv_hold_key[which] = key;
+	int c = ++tv_hold_count[which];
+	if (c == 1 && hint)
+		S9xMessage(S9X_INFO, 0, hint);
+	return c == needed;
+}
+
+static void TVHoldRelease(WPARAM key)
+{
+	for (int i = 0; i < TV_HOLD_COUNT; i++)
+		if (tv_hold_key[i] == key)
+			tv_hold_count[i] = 0;
+}
+// -----------------------------------------------------------------------------
+
 int HandleKeyMessage(WPARAM wParam, LPARAM lParam)
 {
 	// update toggles
@@ -886,13 +920,15 @@ int HandleKeyMessage(WPARAM wParam, LPARAM lParam)
 			if(wParam == CustomKeys.SlotSave.key
 			&& modifiers == CustomKeys.SlotSave.modifiers)
 			{
-				FreezeUnfreezeSlot (GUI.CurrentSaveBank * SAVE_SLOTS_PER_BANK + GUI.CurrentSaveSlot, true);
+				if (TVHoldGate(wParam, TV_HOLD_SAVE, 1, NULL))
+					FreezeUnfreezeSlot (GUI.CurrentSaveBank * SAVE_SLOTS_PER_BANK + GUI.CurrentSaveSlot, true);
 				hitHotKey = true;
 			}
 			if(wParam == CustomKeys.SlotLoad.key
 			&& modifiers == CustomKeys.SlotLoad.modifiers)
 			{
-				FreezeUnfreezeSlot (GUI.CurrentSaveBank * SAVE_SLOTS_PER_BANK + GUI.CurrentSaveSlot, false);
+				if (TVHoldGate(wParam, TV_HOLD_LOAD, TV_LOAD_HOLD_MSGS, "Continue segurando para carregar o jogo salvo..."))
+					FreezeUnfreezeSlot (GUI.CurrentSaveBank * SAVE_SLOTS_PER_BANK + GUI.CurrentSaveSlot, false);
 				hitHotKey = true;
 			}
             if(wParam == CustomKeys.DialogSave.key
@@ -1204,7 +1240,9 @@ int HandleKeyMessage(WPARAM wParam, LPARAM lParam)
 		if(wParam == CustomKeys.QuitS9X.key
 		&& modifiers == CustomKeys.QuitS9X.modifiers)
 		{
-			PostMessage(GUI.hWnd,WM_CLOSE,(WPARAM)NULL,(LPARAM)(NULL));
+			if (TVHoldGate(wParam, TV_HOLD_QUIT, TV_QUIT_HOLD_MSGS, "Continue segurando para sair do jogo..."))
+				PostMessage(GUI.hWnd,WM_CLOSE,(WPARAM)NULL,(LPARAM)(NULL));
+			hitHotKey = true;
 		}
         if(wParam == CustomKeys.Rewind.key
 		&& modifiers == CustomKeys.Rewind.modifiers)
@@ -1578,7 +1616,7 @@ void WinShowCheatEditorDialog()
 }
 
 
-#define MOVIE_LOCKED_SETTING	if(S9xMovieActive()) {MessageBox(GUI.hWnd,TEXT("That setting is locked while a movie is active."),TEXT("Notice"),MB_OK|MB_ICONEXCLAMATION); break;}
+#define MOVIE_LOCKED_SETTING	if(S9xMovieActive()) {MessageBox(GUI.hWnd,TEXT("Essa opção fica bloqueada durante uma gravação."),TEXT("Aviso"),MB_OK|MB_ICONEXCLAMATION); break;}
 
 LRESULT CALLBACK WinProc(
 						 HWND hWnd,
@@ -1611,6 +1649,7 @@ LRESULT CALLBACK WinProc(
 	case WM_KEYUP:
 	case WM_CUSTKEYUP:
 		{
+			TVHoldRelease(wParam);
 			int modifiers = 0;
 			if(GetAsyncKeyState(VK_MENU) || wParam == VK_MENU)
 				modifiers |= CUSTKEY_ALT_MASK;
@@ -1656,7 +1695,7 @@ LRESULT CALLBACK WinProc(
 				WinMoviePlay(droppedFile);
 			}
 			else {
-				S9xMessage(S9X_ERROR, S9X_ROM_INFO, "Unknown file extension.");
+				S9xMessage(S9X_ERROR, S9X_ROM_INFO, "Extensão de arquivo desconhecida.");
 			}
 		}
 		DragFinish(hDrop);
@@ -2013,7 +2052,7 @@ LRESULT CALLBACK WinProc(
 					char localhostname [256];
 					gethostname(localhostname,256);
 					_stprintf(localhostmsg, TEXT("Your host name is: %s\nYour port number is: %d"), (TCHAR *)_tFromChar(localhostname), Settings.Port);
-					MessageBox(GUI.hWnd,localhostmsg,TEXT("Note"),MB_OK);
+					MessageBox(GUI.hWnd,localhostmsg,TEXT("Observação"),MB_OK);
 				}
 			}
             break;
@@ -2320,11 +2359,11 @@ LRESULT CALLBACK WinProc(
 			RestoreSNESDisplay ();
 			break;
         case ID_EMULATION_HACKS:
-			if (MessageBoxA(hWnd,
-				"The settings in this dialog should only be used for compatibility "
-				"with old ROM hacks or if you otherwise know what you're doing.\n\n"
-				"If any problems occur, click \"Set Defaults\" to reset the options to normal.",
-				"Warning: Unsupported",
+			if (MessageBox(hWnd,
+				TEXT("As opções desta janela só devem ser usadas para compatibilidade ")
+				TEXT("com ROM hacks antigos, ou se você souber o que está fazendo.\n\n")
+				TEXT("Se algo der errado, clique em \"Padrão\" para voltar ao normal."),
+				TEXT("Atenção: opções avançadas"),
 				MB_ICONWARNING | MB_OKCANCEL) != IDOK)
 				break;
 
@@ -2702,14 +2741,14 @@ BOOL WinInit( HINSTANCE hInstance)
 
     if (!RegisterClassEx (&wndclass))
 	{
-		MessageBox (NULL, TEXT("Failed to register windows class"), TEXT("Internal Error"), MB_OK | MB_ICONSTOP);
+		MessageBox (NULL, TEXT("Falha ao registrar a classe da janela"), TEXT("Erro interno"), MB_OK | MB_ICONSTOP);
         return FALSE;
 	}
 
 	GUI.hMenu = LoadMenu(GUI.hInstance, MAKEINTRESOURCE(IDR_MENU_US));
     if (GUI.hMenu == NULL)
 	{
-		MessageBox (NULL, TEXT("Failed to initialize the menu.\nThis could indicate a failure of your operating system;\ntry closing some other windows or programs, or restart your computer, before opening Snes9x again.\nOr, if you compiled this program yourself, ensure that Snes9x was built with the proper resource files."), TEXT("Snes9x - Menu Initialization Failure"), MB_OK | MB_ICONSTOP);
+		MessageBox (NULL, TEXT("Failed to initialize the menu.\nThis could indicate a failure of your operating system;\ntry closing some other windows or programs, or restart your computer, before opening Snes9x again.\nOr, if you compiled this program yourself, ensure that Snes9x was built with the proper resource files."), TEXT("Snes9x - Falha ao criar o menu"), MB_OK | MB_ICONSTOP);
 //        return FALSE; // disabled: try to function without the menu
 	}
 
@@ -2728,7 +2767,7 @@ BOOL WinInit( HINSTANCE hInstance)
 		for (int j = 0; j < SAVE_SLOTS_PER_BANK; j++)
 		{
 			TCHAR *slot_string = g_saveMenuItemStrings[i * SAVE_SLOTS_PER_BANK + j];
-			_stprintf(slot_string, _T("Slot #&%d"), j);
+			_stprintf(slot_string, _T("Slot nº &%d"), j);
 			mii.fMask = MIIM_STRING | MIIM_ID;
 			mii.dwTypeData = slot_string;
 			mii.wID = ID_FILE_SAVE0 + i * SAVE_SLOTS_PER_BANK + j;
@@ -2738,7 +2777,7 @@ BOOL WinInit( HINSTANCE hInstance)
 		}
 
 		// add the bank menus to save and load
-		_stprintf(g_bankMenuItemStrings[i], _T("Bank #&%d"), i);
+		_stprintf(g_bankMenuItemStrings[i], _T("Banco nº &%d"), i);
 		mii.fMask = MIIM_STRING | MIIM_SUBMENU;
 		mii.dwTypeData = g_bankMenuItemStrings[i];
 		mii.hSubMenu = bank_menu_save;
@@ -2807,7 +2846,7 @@ void S9xExtraUsage ()
 	S9xMessage(S9X_INFO, S9X_USAGE, "-restore                        Reset all settings to default");
 	S9xMessage(S9X_INFO, S9X_USAGE, "-removeregistrykeys             Remove registry keys");
 	S9xMessage(S9X_INFO, S9X_USAGE, "-cartb <filename>               Specify the second cart for multicart, also triggers multicart");
-	MessageBox(NULL, _T("Snes9x command line options have been written to stdout.txt in the same folder as snes9x.exe"), _T("Command line options"), MB_OK | MB_ICONINFORMATION);
+	MessageBox(NULL, _T("Snes9x command line options have been written to stdout.txt in the same folder as snes9x.exe"), _T("Opções de linha de comando"), MB_OK | MB_ICONINFORMATION);
 }
 
 // handles joystick hotkey presses
@@ -3587,10 +3626,10 @@ void FreezeUnfreezeDialog(bool8 freeze)
 
     ofn.lStructSize = sizeof(OPENFILENAME);
     ofn.hwndOwner = GUI.hWnd;
-    ofn.lpstrFilter = TEXT("State files\0*.state;*.frz;*.0*\0All Files\0*.*\0\0");
+    ofn.lpstrFilter = TEXT("Estados salvos\0*.state;*.frz;*.0*\0Todos os arquivos\0*.*\0\0");
     ofn.lpstrFile = filename;
     ofn.lpstrInitialDir = S9xGetDirectoryT(SNAPSHOT_DIR);
-    ofn.lpstrTitle = TEXT("Select State");
+    ofn.lpstrTitle = TEXT("Escolher estado salvo");
     ofn.lpstrDefExt = TEXT("state");
     ofn.nMaxFile = MAX_PATH;
 
@@ -3643,7 +3682,7 @@ void FreezeUnfreeze (const char *filename, bool8 freeze)
     if (!freeze && Settings.NetPlay && !Settings.NetPlayServer)
     {
         S9xMessage (S9X_INFO, S9X_NETPLAY_NOT_SERVER,
-			"Only the server is allowed to load freeze files.");
+			"Só o servidor pode carregar estados salvos.");
         return;
     }
 #endif
@@ -3716,7 +3755,7 @@ void CheckDirectoryIsWritable (const char *filename)
 
     if (fs == NULL)
 	MessageBox (GUI.hWnd, TEXT("The folder where Snes9x saves emulated save RAM files and\ngame save positions (freeze files) is currently set to a\nread-only folder.\n\nIf you do not change the game save folder, Snes9x will be\nunable to save your progress in this game. Change the folder\nfrom the Settings Dialog available from the Options menu.\n\nThe default save folder is called Saves, if no value is set.\n"),
-							 TEXT("Snes9x: Unable to save file warning"),
+							 TEXT("Snes9x: não é possível salvar"),
 							 MB_OK | MB_ICONINFORMATION);
     else
     {
@@ -3967,7 +4006,7 @@ static void CheckMenuStates ()
 	mii.cbSize = sizeof(mii);
 	mii.fMask = MIIM_STRING;
 
-	mii.dwTypeData = (TCHAR *)(!GUI.AVIOut ? TEXT("Start AVI Recording...") : TEXT("Stop AVI Recording"));
+	mii.dwTypeData = (TCHAR *)(!GUI.AVIOut ? TEXT("Iniciar gravação AVI...") : TEXT("Parar gravação AVI"));
 	SetMenuItemInfo (GUI.hMenu, ID_FILE_AVI_RECORDING, FALSE, &mii);
 }
 
@@ -4072,7 +4111,7 @@ bool8 S9xLoadROMImage (const TCHAR *string)
 {
     RestoreGUIDisplay ();
     TCHAR *buf = new TCHAR [200 + lstrlen (string)];
-    _stprintf (buf, TEXT("The NetPlay server is requesting you load the following game:\n '%s'"),
+    _stprintf (buf, TEXT("O servidor de NetPlay pede que você carregue este jogo:\n '%s'"),
 		string);
 
     MessageBox (GUI.hWnd, buf,
@@ -4302,7 +4341,7 @@ void S9xSetRecentGames ()
 				mii_sep.fType = MFT_SEPARATOR;
 				InsertMenuItem(recent, 0xFF00 + i + 1, FALSE, &mii_sep);
 
-				mii.dwTypeData = TEXT("Clear List");
+				mii.dwTypeData = TEXT("Limpar lista");
 				mii.cch = lstrlen(name) + 1;
 				mii.wID = 0xFF00 + MAX_RECENT_GAMES_LIST_SIZE;
 				InsertMenuItem(recent, mii.wID, FALSE, &mii);
@@ -4390,7 +4429,7 @@ void UpdateAudioDeviceDropdown(HWND hCtl)
 
     if (!num_devices)
     {
-        ComboBox_AddString(hCtl, _T("Default"));
+        ComboBox_AddString(hCtl, _T("Padrão"));
     }
     else
     {
@@ -4419,9 +4458,9 @@ INT_PTR CALLBACK DlgSoundConf(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
 
             // FIXME: these strings should come from wlanguage.h
 
-            CreateToolTip(IDC_INRATEEDIT, hDlg, TEXT("For each 'Input rate' samples generated by the SNES, 'Playback rate' samples will produced. If you experience crackling you can try to lower this setting."));
-            CreateToolTip(IDC_INRATE, hDlg, TEXT("For each 'Input rate' samples generated by the SNES, 'Playback rate' samples will produced. If you experience crackling you can try to lower this setting."));
-            CreateToolTip(IDC_DYNRATECONTROL, hDlg, TEXT("Try to dynamically adjust the input rate to never overflow or underflow the sound buffer."));
+            CreateToolTip(IDC_INRATEEDIT, hDlg, TEXT("Para cada 'Taxa de entrada' amostras geradas pelo SNES, são produzidas 'Taxa de reprodução' amostras. Se o som chiar, tente diminuir este valor."));
+            CreateToolTip(IDC_INRATE, hDlg, TEXT("Para cada 'Taxa de entrada' amostras geradas pelo SNES, são produzidas 'Taxa de reprodução' amostras. Se o som chiar, tente diminuir este valor."));
+            CreateToolTip(IDC_DYNRATECONTROL, hDlg, TEXT("Ajusta a taxa de entrada em tempo real para o buffer de som nunca transbordar nem esvaziar."));
 
             HWND output_dropdown = GetDlgItem(hDlg, IDC_OUTPUT_DEVICE);
             UpdateAudioDeviceDropdown(output_dropdown);
@@ -5163,16 +5202,16 @@ INT_PTR CALLBACK DlgEmulatorHacksProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM
         SendDlgItemMessage(hDlg, IDC_SFX_CLOCK_SPEED_SPIN, UDM_SETPOS, 0, Settings.SuperFXClockMultiplier);
         SendDlgItemMessage(hDlg, IDC_SFX_CLOCK_SPEED_SPIN, UDM_SETACCEL, 1, (LPARAM)&accel);
 
-        SendDlgItemMessage(hDlg, IDC_CPU_OVERCLOCK, CB_ADDSTRING, 0, (LPARAM)TEXT("None"));
-        SendDlgItemMessage(hDlg, IDC_CPU_OVERCLOCK, CB_ADDSTRING, 0, (LPARAM)TEXT("Low"));
-        SendDlgItemMessage(hDlg, IDC_CPU_OVERCLOCK, CB_ADDSTRING, 0, (LPARAM)TEXT("Medium"));
-        SendDlgItemMessage(hDlg, IDC_CPU_OVERCLOCK, CB_ADDSTRING, 0, (LPARAM)TEXT("Max"));
+        SendDlgItemMessage(hDlg, IDC_CPU_OVERCLOCK, CB_ADDSTRING, 0, (LPARAM)TEXT("Nenhum"));
+        SendDlgItemMessage(hDlg, IDC_CPU_OVERCLOCK, CB_ADDSTRING, 0, (LPARAM)TEXT("Baixo"));
+        SendDlgItemMessage(hDlg, IDC_CPU_OVERCLOCK, CB_ADDSTRING, 0, (LPARAM)TEXT("Médio"));
+        SendDlgItemMessage(hDlg, IDC_CPU_OVERCLOCK, CB_ADDSTRING, 0, (LPARAM)TEXT("Máximo"));
         SendDlgItemMessage(hDlg, IDC_CPU_OVERCLOCK, CB_SETCURSEL, Settings.OverclockMode, 0);
 
-        SendDlgItemMessage(hDlg, IDC_SOUND_INTERPOLATION, CB_ADDSTRING, 0, (LPARAM)TEXT("None"));
+        SendDlgItemMessage(hDlg, IDC_SOUND_INTERPOLATION, CB_ADDSTRING, 0, (LPARAM)TEXT("Nenhum"));
         SendDlgItemMessage(hDlg, IDC_SOUND_INTERPOLATION, CB_ADDSTRING, 0, (LPARAM)TEXT("Linear"));
-        SendDlgItemMessage(hDlg, IDC_SOUND_INTERPOLATION, CB_ADDSTRING, 0, (LPARAM)TEXT("Gaussian (SNES Hardware)"));
-        SendDlgItemMessage(hDlg, IDC_SOUND_INTERPOLATION, CB_ADDSTRING, 0, (LPARAM)TEXT("Cubic"));
+        SendDlgItemMessage(hDlg, IDC_SOUND_INTERPOLATION, CB_ADDSTRING, 0, (LPARAM)TEXT("Gaussiana (como no SNES)"));
+        SendDlgItemMessage(hDlg, IDC_SOUND_INTERPOLATION, CB_ADDSTRING, 0, (LPARAM)TEXT("Cúbica"));
         SendDlgItemMessage(hDlg, IDC_SOUND_INTERPOLATION, CB_ADDSTRING, 0, (LPARAM)TEXT("Sinc"));
         SendDlgItemMessage(hDlg, IDC_SOUND_INTERPOLATION, CB_SETCURSEL, Settings.InterpolationMethod, 0);
 
@@ -5193,7 +5232,7 @@ INT_PTR CALLBACK DlgEmulatorHacksProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM
                 && !Settings.StopEmulation)
             {
 
-                if (MessageBoxA(hDlg, "To make the requested changes, the game will need to be reset.", "Reset Required", MB_OKCANCEL) != IDOK)
+                if (MessageBox(hDlg, TEXT("Para aplicar essas mudanças, o jogo precisa ser reiniciado."), TEXT("Reiniciar jogo"), MB_OKCANCEL) != IDOK)
                     return false;
                 must_reset = true;
             }
@@ -7019,7 +7058,7 @@ INT_PTR CALLBACK DlgNetConnect(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam
 
 				if(_ttoi(portTemp)>65535||_ttoi(portTemp)<1024)
 				{
-					MessageBox(hDlg,TEXT("Port Number needs to be between 1024 and 65535"),TEXT("Error"),MB_OK);
+					MessageBox(hDlg,TEXT("A porta precisa estar entre 1024 e 65535"),TEXT("Erro"),MB_OK);
 					break;
 				}
 				else
@@ -7033,7 +7072,7 @@ INT_PTR CALLBACK DlgNetConnect(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam
 				SendDlgItemMessage(hDlg,IDC_HOSTNAME,WM_GETTEXT,100,(LPARAM)temp);
 				if(!lstrcmp(temp, NPCON_ENTERHOST))
 				{
-					MessageBox(hDlg,NPCON_PLEASE_ENTERHOST,TEXT("Error"),MB_OK);
+					MessageBox(hDlg,NPCON_PLEASE_ENTERHOST,TEXT("Erro"),MB_OK);
 					break;
 				}
 				lstrcpy(hostname,temp);
@@ -7090,7 +7129,7 @@ void SetInfoDlgColor(unsigned char r, unsigned char g, unsigned char b)
 
 #define SNES9XWPROGID TEXT("Snes9x.Win32")
 #define SNES9XWPROGIDDESC TEXT("Snes9x ROM")
-#define SNES9XWAPPDESC TEXT("Snes9x is a portable, freeware Super Nintendo Entertainment System (SNES) emulator.")
+#define SNES9XWAPPDESC TEXT("O Snes9x é um emulador gratuito e portátil do Super Nintendo (SNES).")
 #define SNES9XWAPPNAME TEXT("Snes9x")
 #define REGCREATEKEY(key,subkey) \
 	if(regResult=RegCreateKeyEx(key, subkey,\
@@ -7275,7 +7314,7 @@ void LoadExts(void)
 	#endif
 		if(!in.is_open())
 		{
-			MessageBox(GUI.hWnd, TEXT("Fatal Error: The File \"Valid.Ext\" could not be found or created."), TEXT("Error"), MB_ICONERROR|MB_OK);
+			MessageBox(GUI.hWnd, TEXT("Erro fatal: o arquivo \"Valid.Ext\" não foi encontrado nem pôde ser criado."), TEXT("Erro"), MB_ICONERROR|MB_OK);
 			PostQuitMessage(-1);
 		}
 	}
@@ -7405,7 +7444,7 @@ INT_PTR CALLBACK DlgNPOptions(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
 				SendDlgItemMessage(hDlg,IDC_PORTNUMBERA,EM_GETLINE,0,(LPARAM)defPort);
 				if(_ttoi(defPort)<1024||_ttoi(defPort)>65535)
 				{
-					MessageBox(hDlg,TEXT("Port Number needs to be betweeb 1024 and 65535"),TEXT("Error"),MB_OK);
+					MessageBox(hDlg,TEXT("A porta precisa estar entre 1024 e 65535"),TEXT("Erro"),MB_OK);
 					break;
 				}
 				else
@@ -7490,7 +7529,7 @@ void UpdateModeComboBox(HWND hComboBox)
 	}
 	if(!foundCurMode) {
 		dm.push_back(GUI.FullscreenMode);
-		_stprintf( modeTxt, TEXT("Unsupported mode selected"));
+		_stprintf( modeTxt, TEXT("Modo selecionado não suportado"));
 		ComboBox_AddString(hComboBox,modeTxt);
 		ComboBox_SetCurSel(hComboBox,ComboBox_GetCount(hComboBox)-1);
 	}
@@ -7544,15 +7583,15 @@ INT_PTR CALLBACK DlgFunky(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
     {
         WinRefreshDisplay();
 
-        CreateToolTip(IDC_EMUFULLSCREEN, hDlg, TEXT("Emulate fullscreen by creating a window that spans the entire screen when going fullscreen"));
-        CreateToolTip(IDC_AUTOFRAME, hDlg, TEXT("Try to achieve 50/60 fps by limiting the speed and skipping at most 'max skipped frames'"));
-        CreateToolTip(IDC_MAXSKIP, hDlg, TEXT("Try to achieve 50/60 fps by limiting the speed and skipping at most 'max skipped frames'"));
-        CreateToolTip(IDC_FIXEDSKIP, hDlg, TEXT("Always skip a fixed number of frames - no speed limit"));
-        CreateToolTip(IDC_SKIPCOUNT, hDlg, TEXT("Always skip a fixed number of frames - no speed limit"));
-        CreateToolTip(IDC_HIRES, hDlg, TEXT("Support the hi-res mode that a few games use, otherwise render them in low-res"));
-        CreateToolTip(IDC_HEIGHT_EXTEND, hDlg, TEXT("Display an extra 15 pixels at the bottom, which few games use. Also increases AVI output size from 256x224 to 256x240"));
-        CreateToolTip(IDC_MESSAGES_IN_IMAGE, hDlg, TEXT("Draw text inside the SNES image (will get into AVIs, screenshots, and filters)"));
-		CreateToolTip(IDC_MESSAGES_SCALE, hDlg, TEXT("Try to scale messages with EPX instead of Simple, only works for 2x and 3x and when displaying after filters"));
+        CreateToolTip(IDC_EMUFULLSCREEN, hDlg, TEXT("Simula a tela cheia com uma janela que cobre a tela inteira"));
+        CreateToolTip(IDC_AUTOFRAME, hDlg, TEXT("Tenta manter 50/60 fps limitando a velocidade e pulando no máximo os quadros indicados"));
+        CreateToolTip(IDC_MAXSKIP, hDlg, TEXT("Tenta manter 50/60 fps limitando a velocidade e pulando no máximo os quadros indicados"));
+        CreateToolTip(IDC_FIXEDSKIP, hDlg, TEXT("Sempre pula um número fixo de quadros, sem limite de velocidade"));
+        CreateToolTip(IDC_SKIPCOUNT, hDlg, TEXT("Sempre pula um número fixo de quadros, sem limite de velocidade"));
+        CreateToolTip(IDC_HIRES, hDlg, TEXT("Suporta o modo de alta resolução usado por alguns jogos; senão, exibe em baixa resolução"));
+        CreateToolTip(IDC_HEIGHT_EXTEND, hDlg, TEXT("Mostra 15 pixels extras embaixo, usados por poucos jogos. Também aumenta o AVI de 256x224 para 256x240"));
+        CreateToolTip(IDC_MESSAGES_IN_IMAGE, hDlg, TEXT("Desenha as mensagens dentro da imagem do SNES (aparecem em AVIs, capturas e filtros)"));
+		CreateToolTip(IDC_MESSAGES_SCALE, hDlg, TEXT("Amplia as mensagens com EPX em vez de Simple; só funciona em 2x e 3x e após os filtros"));
 
         prevOutputMethod = GUI.outputMethod;
         prevScale = GUI.Scale;
@@ -7572,7 +7611,7 @@ INT_PTR CALLBACK DlgFunky(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
         lstrcpy(prevD3DShaderFile, GUI.D3DshaderFileName);
         lstrcpy(prevOGLShaderFile, GUI.OGLshaderFileName);
 
-        _stprintf(s, TEXT("Current: %dx%d %dbit %dHz"), GUI.FullscreenMode.width, GUI.FullscreenMode.height, GUI.FullscreenMode.depth, GUI.FullscreenMode.rate);
+        _stprintf(s, TEXT("Atual: %dx%d %dbit %dHz"), GUI.FullscreenMode.width, GUI.FullscreenMode.height, GUI.FullscreenMode.depth, GUI.FullscreenMode.rate);
         SendDlgItemMessage(hDlg, IDC_CURRMODE, WM_SETTEXT, 0, (LPARAM)s);
 
         if (GUI.DoubleBuffered)
@@ -7621,7 +7660,7 @@ INT_PTR CALLBACK DlgFunky(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
             SendDlgItemMessage(hDlg, IDC_ASPECTDROP, CB_SETCURSEL, (WPARAM)1, 0);
             break;
         default:
-            SendDlgItemMessage(hDlg, IDC_ASPECTDROP, CB_ADDSTRING, 0, (LPARAM)TEXT("Custom"));
+            SendDlgItemMessage(hDlg, IDC_ASPECTDROP, CB_ADDSTRING, 0, (LPARAM)TEXT("Personalizado"));
             SendDlgItemMessage(hDlg, IDC_ASPECTDROP, CB_SETCURSEL, (WPARAM)2, 0);
             break;
         }
@@ -7870,9 +7909,9 @@ INT_PTR CALLBACK DlgFunky(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
 
 			ofn.lStructSize = sizeof(OPENFILENAME);
 			ofn.hwndOwner = hDlg;
-			ofn.lpstrFilter = TEXT("Shader Files\0*.shader;*.cg;*.cgp\0All Files\0*.*\0\0");
+			ofn.lpstrFilter = TEXT("Arquivos de shader\0*.shader;*.cg;*.cgp\0Todos os arquivos\0*.*\0\0");
 			ofn.lpstrFile = openFileName;
-			ofn.lpstrTitle = TEXT("Select Shader");
+			ofn.lpstrTitle = TEXT("Escolher shader");
 			ofn.lpstrDefExt = TEXT("shader");
 			ofn.nMaxFile = MAX_PATH;
 			ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY;
@@ -7889,9 +7928,9 @@ INT_PTR CALLBACK DlgFunky(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
 
 			ofn.lStructSize = sizeof(OPENFILENAME);
 			ofn.hwndOwner = hDlg;
-			ofn.lpstrFilter = TEXT("Shader Files\0*.shader;*.cg;*.cgp;*.glsl;*.glslp;*.slang;*.slangp\0All Files\0*.*\0\0");
+			ofn.lpstrFilter = TEXT("Arquivos de shader\0*.shader;*.cg;*.cgp;*.glsl;*.glslp;*.slang;*.slangp\0Todos os arquivos\0*.*\0\0");
 			ofn.lpstrFile = openFileName;
-			ofn.lpstrTitle = TEXT("Select Shader");
+			ofn.lpstrTitle = TEXT("Escolher shader");
 			ofn.lpstrDefExt = TEXT("shader");
 			ofn.nMaxFile = MAX_PATH;
 			ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY;
@@ -7908,7 +7947,7 @@ INT_PTR CALLBACK DlgFunky(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
 			int len = lstrlen(GUI.OGLshaderFileName);
             if((len < 6 || _tcsncicmp(&GUI.OGLshaderFileName[len - 6], TEXT(".glslp"), 6)) &&
 			   (len < 7 || _tcsncicmp(&GUI.OGLshaderFileName[len - 7], TEXT(".slangp"), 7))) {
-                MessageBox(GUI.hWnd, TEXT("Parameters are only supported for .glslp and .slangp shaders"), TEXT("No Parameters"), MB_OK | MB_ICONINFORMATION);
+                MessageBox(GUI.hWnd, TEXT("Parâmetros só funcionam com shaders .glslp e .slangp"), TEXT("Sem parâmetros"), MB_OK | MB_ICONINFORMATION);
                 break;
             }
 			ShowWindow(hDlg, SW_HIDE);
@@ -8699,7 +8738,7 @@ int WinSearchCheatDatabase()
 				"Snes9x, but you may also place a custom copy in your configuration or cheats directory.") :
 			TEXT("No matching game was found in the databases. If you are using a non-official "
 				"translation or modified copy, you may be able to find and manually enter the codes."),
-		reason == -1 ? TEXT("Couldn't Find Cheats Database") : TEXT("No Matching Game Found"),
+		reason == -1 ? TEXT("Banco de trapaças não encontrado") : TEXT("Nenhum jogo correspondente"),
 		MB_OK | MB_ICONEXCLAMATION);
 
 	return reason;
@@ -9016,8 +9055,8 @@ INT_PTR CALLBACK DlgCheater(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
 				break;
 			case IDC_DELETE_ALL:
 				if (MessageBox(hDlg,
-					TEXT("This will remove all cheats for this game."),
-					TEXT("Remove all"),
+					TEXT("Isso vai remover todas as trapaças deste jogo."),
+					TEXT("Remover todas"),
 					MB_OKCANCEL | MB_ICONWARNING) != IDOK)
 				{
 					break;
@@ -9038,8 +9077,8 @@ INT_PTR CALLBACK DlgCheater(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
 				break;
 			case IDC_SEARCH_DB:
 				if (MessageBox(hDlg,
-					TEXT("This will apply current changes from the cheat dialog, try to import cheats from the cheat database, then reopen the dialog."),
-					TEXT("Search Database"),
+					TEXT("Isso aplica as mudanças atuais, tenta importar trapaças do banco de dados e reabre a janela."),
+					TEXT("Buscar no banco"),
 					MB_OKCANCEL | MB_ICONINFORMATION) == IDOK)
 				{
 					PostMessage(hDlg, WM_COMMAND, MAKEWPARAM(IDOK, NC_SEARCHDB), (LPARAM)GetDlgItem(hDlg, IDOK));
@@ -9364,7 +9403,7 @@ INT_PTR CALLBACK DlgCheatSearch(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lPara
 
 			LVCOLUMN col;
 			TCHAR temp[32];
-			lstrcpy(temp,TEXT("Address"));
+			lstrcpy(temp,TEXT("Endereço"));
 			memset(&col, 0, sizeof(LVCOLUMN));
 			col.mask=LVCF_FMT|LVCF_ORDER|LVCF_TEXT|LVCF_WIDTH;
 			col.fmt=LVCFMT_LEFT;
@@ -9375,7 +9414,7 @@ INT_PTR CALLBACK DlgCheatSearch(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lPara
 
 			ListView_InsertColumn(GetDlgItem(hDlg,IDC_ADDYS),   0,   &col);
 
-			lstrcpy(temp,TEXT("Curr. Value"));
+			lstrcpy(temp,TEXT("Valor atual"));
 			memset(&col, 0, sizeof(LVCOLUMN));
 			col.mask=LVCF_FMT|LVCF_ORDER|LVCF_TEXT|LVCF_WIDTH|LVCF_SUBITEM;
 			col.fmt=LVCFMT_LEFT;
@@ -9387,7 +9426,7 @@ INT_PTR CALLBACK DlgCheatSearch(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lPara
 
 			ListView_InsertColumn(GetDlgItem(hDlg,IDC_ADDYS),    1,   &col);
 
-			lstrcpy(temp,TEXT("Prev. Value"));
+			lstrcpy(temp,TEXT("Valor anterior"));
 			memset(&col, 0, sizeof(LVCOLUMN));
 			col.mask=LVCF_FMT|LVCF_ORDER|LVCF_TEXT|LVCF_WIDTH|LVCF_SUBITEM;
 			col.fmt=LVCFMT_LEFT;

@@ -277,17 +277,17 @@ void S9xMessage (int type, int, const char *str)
 		case S9X_WARNING:
 			fprintf(stdout, "%s\n", str);
 			if(Settings.StopEmulation)
-				MessageBoxA(GUI.hWnd, str, "Warning",     MB_OK | MB_ICONWARNING);
+				MessageBox(GUI.hWnd, _tFromChar(str), TEXT("Aviso"),     MB_OK | MB_ICONWARNING);
 			break;
 		case S9X_ERROR:
 			fprintf(stderr, "%s\n", str);
 			if(Settings.StopEmulation)
-				MessageBoxA(GUI.hWnd, str, "Error",       MB_OK | MB_ICONERROR);
+				MessageBox(GUI.hWnd, _tFromChar(str), TEXT("Erro"),       MB_OK | MB_ICONERROR);
 			break;
 		case S9X_FATAL_ERROR:
 			fprintf(stderr, "%s\n", str);
 			if(Settings.StopEmulation)
-				MessageBoxA(GUI.hWnd, str, "Fatal Error", MB_OK | MB_ICONERROR);
+				MessageBox(GUI.hWnd, _tFromChar(str), TEXT("Erro fatal"), MB_OK | MB_ICONERROR);
 			break;
 		default:
 				fprintf(stdout, "%s\n", str);
@@ -770,6 +770,20 @@ void S9xWinScanJoypads ()
 			if(TurboToggleJoypadStorage[J].Down  ) PadState[1]^=((joypads[J]&(4<<8))>>8);
 			//end turbo case...
 
+
+			// Edição TV: quando as direções estão no direcional (POV) de um
+			// controle, o analógico esquerdo desse mesmo controle também move.
+			if ((Joypad[J].Up & 0x80FF) == 0x8006)
+			{
+				int jn = (Joypad[J].Up >> 8) & 0xF;
+				if (Joystick[jn].Attached)
+				{
+					if (Joystick[jn].Left)  PadState[1] |= 2;
+					if (Joystick[jn].Right) PadState[1] |= 1;
+					if (Joystick[jn].Up)    PadState[1] |= 8;
+					if (Joystick[jn].Down)  PadState[1] |= 4;
+				}
+			}
 
 			// enforce left+right/up+down disallowance here to
 			// avoid recording unused l+r/u+d that will cause desyncs

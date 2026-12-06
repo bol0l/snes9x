@@ -177,8 +177,41 @@ static void ImGui_DrawTextOverlay(const char *text,
     draw_list->AddText(nullptr, 0.0f, ImVec2(x + padding, y + padding), settings.text_color, text, nullptr, wrap_at);
 }
 
+// Retorna true se o texto já é UTF-8 válido com pelo menos um caractere
+// acentuado (multibyte). Mensagens traduzidas (ex.: "Jogo carregado") são
+// UTF-8 e não devem passar pela conversão de Shift-JIS abaixo.
+static bool is_multibyte_utf8(const std::string &in)
+{
+    bool has_multibyte = false;
+    size_t i = 0;
+    while (i < in.size())
+    {
+        unsigned char c = in[i];
+        int extra;
+        if (c < 0x80) { i++; continue; }
+        else if ((c & 0xE0) == 0xC0 && c >= 0xC2) extra = 1;
+        else if ((c & 0xF0) == 0xE0) extra = 2;
+        else if ((c & 0xF8) == 0xF0 && c <= 0xF4) extra = 3;
+        else return false;
+
+        if (i + extra >= in.size())
+            return false;
+        for (int k = 1; k <= extra; k++)
+        {
+            if ((((unsigned char)in[i + k]) & 0xC0) != 0x80)
+                return false;
+        }
+        has_multibyte = true;
+        i += extra + 1;
+    }
+    return has_multibyte;
+}
+
 static std::string sjis_to_utf8(std::string in)
 {
+    if (is_multibyte_utf8(in))
+        return in;
+
     std::string out;
     for (const auto &i : in)
     {
