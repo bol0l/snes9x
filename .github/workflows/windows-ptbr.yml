@@ -17,6 +17,26 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Cache do DirectX SDK (junho/2010)
+        id: dxsdk-cache
+        uses: actions/cache@v4
+        with:
+          path: C:\DXSDK
+          key: dxsdk-jun10-v1
+
+      - name: Baixar o DirectX SDK (só cabeçalhos e libs)
+        if: steps.dxsdk-cache.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          curl -L -o DXSDK_Jun10.exe https://download.microsoft.com/download/A/E/7/AE743F1F-632B-4809-87A9-AA1BB3458E31/DXSDK_Jun10.exe
+          7z x DXSDK_Jun10.exe DXSDK/Include -oC:\ -y
+          7z x DXSDK_Jun10.exe DXSDK/Lib -oC:\ -y
+          del DXSDK_Jun10.exe
+
+      - name: Apontar DXSDK_DIR
+        shell: pwsh
+        run: echo "DXSDK_DIR=C:\DXSDK\" >> $env:GITHUB_ENV
+
       - name: Preparar o MSBuild
         uses: microsoft/setup-msbuild@v2
 
