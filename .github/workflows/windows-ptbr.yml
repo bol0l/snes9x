@@ -1,0 +1,54 @@
+name: Snes9x Windows (pt-BR, TV)
+
+on:
+  push:
+    branches: [ ptbr-tv ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Baixar o código (com submódulos)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Preparar o MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Compilar (x64, Release Unicode)
+        shell: cmd
+        run: >
+          msbuild win32\snes9xw.sln /t:build /m
+          /p:Configuration="Release Unicode" /p:Platform=x64
+          /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0
+
+      - name: Montar o pacote
+        shell: pwsh
+        run: |
+          $out = "pacote\Snes9x-TV"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item win32\snes9x-x64.exe "$out\snes9x-x64.exe"
+          if (Test-Path tv\pacote) { Copy-Item tv\pacote\* $out -Recurse }
+          Copy-Item LICENSE "$out\LICENSE.txt"
+          Copy-Item data\cheats.bml $out
+          Compress-Archive -Path $out -DestinationPath Snes9x-TV.zip -Force
+
+      - name: Guardar o pacote (artefato)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Snes9x-TV
+          path: Snes9x-TV.zip
+
+      - name: Publicar como versão para download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tv-ptbr
+          name: Snes9x para a TV (pt-BR)
+          body: Snes9x traduzido e configurado para TV com controle de Xbox. Baixe o Snes9x-TV.zip.
+          files: Snes9x-TV.zip
+          make_latest: true
